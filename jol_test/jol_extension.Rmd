@@ -77,10 +77,12 @@ DF_long <- DF_predicted %>%
 		DF_actual, 
 		by = c("domain", "Month")
 	) %>% 
-	na.omit()
+	drop_na(team_name, domain, phase, Month, Predicted_Score, Actual_Score)
 
 head(DF_long)
 ```
+
+We retained matched monthly observations with complete grouping fields, forecasts, and observed scores. The fields describing how teams generated their forecasts were used for reviewing their estimation methods.
 
 To calculate bias and sensitivity in the ranges we predicted, we needed to scale the data so that they were always in the same range from 0 to 1. After examining the min/max and the methods, we rescaled the data dividing by the max of the range or reversing the scale when necessary. 
 
@@ -173,7 +175,7 @@ for (i in unique(DF_long$team_name)) {
 
 Next, we calculated the overall bias and sensitivity using a multilevel model controlling for domain as a random intercept. At first glance the results for the average bias intercept appeared within the normal range (~ .40). The average sensitivity slope appeared unusual (~ -.50), as generally these are not negative. 
 
-We also investigated the values - there are multiple sensitivity values that were calculated as *NA*, which occurs when there is no variance in estimates (and therefore, slope is technically infinity). We excluded those values for this analysis. 
+We also investigated the values - there are multiple sensitivity values that were calculated as *NA*, which occurs when the forecasts within a regression have no variability and the slope is undefined. We excluded those values for this analysis.
 
 ```{r}
 DF_results <- bind_rows(store_results) 
@@ -235,7 +237,7 @@ DF_predicted %>%
 	select(team_name, domain, phase, Predicted_Score)
 ```
 
-The odds of teams entering the same scores, for all their estimates, for odd months and then separately for even months seemed very low. To investigate this problem on a larger scale, we calculated the correlation matrix of each team's scores. We then grabbed the lower triangle of the correlations (i.e., all unique pairwise correlations that do not include the month correlated with itself across domains). Any team with a perfect correlation between monthly estimates, we marked as inappropriate for the analyses we were trying to do for this robustness check. 
+The odds of teams entering the same scores, for all their estimates, for odd months and then separately for even months seemed very low. To investigate this problem on a larger scale, we calculated the correlation matrix of each team's scores. We then grabbed the lower triangle of the correlations (i.e., all unique pairwise correlations that do not include the month correlated with itself across domains). Any team with a perfect correlation between monthly estimates, we marked as inappropriate for the analyses we were trying to do for this robustness check. Correlations within 1e-10 of 1 were counted as perfect, to allow for floating point rounding error. 
 
 ```{r}
 teams <- unique(DF_predicted$team_name)
@@ -260,7 +262,7 @@ for (team in teams){
   
 		  lower.triangle <- correl_matrix[[paste0(team,"_", phase_num)]][lower.tri(as.matrix(correl_matrix[[paste0(team,"_", phase_num)]]), diag = FALSE)]
   
-		 correl_num[[paste0(team,"_", phase_num)]] <- sum(lower.triangle == 1, na.rm = TRUE)
+		 correl_num[[paste0(team,"_", phase_num)]] <- sum(abs(lower.triangle - 1) < 1e-10, na.rm = TRUE)
 		
 	}
   
